@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+	<meta charset="UTF-8">
+	<title>Bingo Game</title>
+	<style>
+		* {
+			box-sizing: border-box;
+		}
+		body {
+			margin: 0;
+			min-height: 100vh;
+			padding: 24px 16px;
+			display: flex;
+			flex-direction: column;
+			align-items: center;
+			justify-content: center;
+			gap: 14px;
+			font-family: system-ui, -apple-system, sans-serif;
+			background: #fff8f8;
+			color: #333;
+		}
+
+		#board {
+			width: 140px;
+			height: 64px;
+			border-radius: 12px;
+			display: flex;
+			justify-content: center;
+			align-items: center;
+			font-size: 32px;
+			font-weight: 800;
+			color: #ffffff;
+			background-color: #ef6f6c;
+			box-shadow: 0 4px 12px rgba(239, 111, 108, 0.28);
+			transition: background-color 0.25s ease, box-shadow 0.25s ease;
+			user-select: none;
+		}
+		#board.robot {
+			background-color: #3b82f6; 
+			box-shadow: 0 4px 12px rgba(59, 130, 246, 0.28);
+		}
+
+		#status {
+			margin: 0;
+			font-size: 15px;
+			font-weight: 500;
+			min-height: 22px;
+			text-align: center;
+			color: #4b5563;
+		}
+
+		.controls {
+			display: flex;
+			align-items: center;
+			gap: 10px;
+		}
+		select, button {
+			padding: 8px 14px;
+			font-size: 14px;
+			border-radius: 8px;
+			border: 1px solid #e5b8be;
+			background: #ffffff;
+			cursor: pointer;
+			font-weight: 600;
+		}
+		button#reset {
+			background-color: #f48c8c;
+			color: #ffffff;
+			border: none;
+		}
+		button#reset:hover {
+			background-color: #e57373;
+		}
+
+		.boards-wrapper {
+			display: flex;
+			gap: 28px;
+			align-items: flex-start;
+			justify-content: center;
+			flex-wrap: wrap;
+		}
+		.board-panel {
+			display: flex;
+			flex-direction: column;
+			align-items: center;
+			gap: 8px;
+		}
+		.board-title {
+			font-size: 14px;
+			font-weight: 700;
+			color: #b4535a;
+			display: none;
+		}
+		.boards-wrapper.review .board-title {
+			display: block;
+		}
+		.board-panel.robot-panel {
+			display: none;
+		}
+		.boards-wrapper.review .board-panel.robot-panel {
+			display: flex;
+		}
+		.board-panel.robot-panel .board-title {
+			color: #2563eb;
+		}
+
+		.matrix {
+			display: grid;
+			grid-template-columns: repeat(var(--n), var(--cell-size, 56px));
+			grid-template-rows: repeat(var(--n), var(--cell-size, 56px));
+			border-top: 1px solid #e8b4bc;
+			border-left: 1px solid #e8b4bc;
+			background-color: #ffe4e6;
+			border-radius: 6px;
+			overflow: hidden;
+		}
+		.matrix.robot-matrix {
+			border-top-color: #bfdbfe;
+			border-left-color: #bfdbfe;
+			background-color: #dbeafe;
+		}
+
+		.cell {
+			display: flex;
+			justify-content: center;
+			align-items: center;
+			border-bottom: 1px solid #e8b4bc;
+			border-right: 1px solid #e8b4bc;
+			cursor: pointer;
+			user-select: none;
+			font-weight: 600;
+			font-size: var(--font-size, 18px);
+			color: #6b2131;
+			transition: background-color 0.15s ease, color 0.15s ease;
+		}
+		.matrix.robot-matrix .cell {
+			border-bottom-color: #bfdbfe;
+			border-right-color: #bfdbfe;
+			color: #1e3a8a;
+			cursor: default;
+		}
+		.cell:hover:not(.active):not(.locked) {
+			background-color: #fecdd3;
+		}
+		.cell.active {
+			background-color: #ef6f6c;
+			color: #ffffff;
+			pointer-events: none;
+		}
+		.matrix.robot-matrix .cell.active {
+			background-color: #3b82f6;
+			color: #ffffff;
+		}
+		.cell.locked {
+			pointer-events: none;
+			opacity: 0.7;
+			cursor: not-allowed;
+		}
+
+		#bingo-board {
+			width: 140px;
+			height: 64px;
+			display: flex;
+			justify-content: center;
+			align-items: center;
+			gap: 4px;
+			border-radius: 12px;
+			border: 1px dashed #e5b8be;
+			background: #fff0f1;
+			user-select: none;
+		}
+		.bingo-letter {
+			font-size: 24px;
+			font-weight: 900;
+			color: #e11d48;
+			opacity: 0.15;
+			transition: opacity 0.25s ease, transform 0.25s ease;
+		}
+		.bingo-letter.on {
+			opacity: 1;
+			transform: scale(1.08);
+		}
+
+		.modal-backdrop {
+			position: fixed;
+			inset: 0;
+			background: rgba(15, 23, 42, 0.45);
+			display: none;
+			align-items: center;
+			justify-content: center;
+			z-index: 100;
+		}
+		.modal-backdrop.show {
+			display: flex;
+		}
+		.modal {
+			background: #ffffff;
+			padding: 24px 28px;
+			border-radius: 14px;
+			min-width: 280px;
+			text-align: center;
+			box-shadow: 0 12px 30px rgba(0, 0, 0, 0.18);
+		}
+		.modal h2 {
+			margin: 0 0 8px;
+			font-size: 22px;
+		}
+		.modal p {
+			margin: 0 0 18px;
+			color: #4b5563;
+		}
+		.modal-actions {
+			display: flex;
+			justify-content: center;
+			gap: 10px;
+		}
+		.modal-actions .btn-review {
+			background: #3b82f6;
+			color: #fff;
+			border: none;
+		}
+		.modal-actions .btn-reset {
+			background: #ef6f6c;
+			color: #fff;
+			border: none;
+		}
+	</style>
+</head>
+<body>
+	<!-- 1. Bảng số đã chọn -->
+	<div id="board">0</div>
+
+	<!-- 2. Dòng chữ trạng thái -->
+	<p id="status">Bắt đầu là lượt của bạn, hãy chọn một số bất kỳ</p>
+
+	<!-- 3. Dropdown kích thước + nút Reset -->
+	<div class="controls">
+		<select id="selectn" name="size">
+			<option value="5" selected>5 x 5</option>
+			<option value="7">7 x 7</option>
+			<option value="10">10 x 10</option>
+		</select>
+		<button id="reset" type="button">Reset trò chơi</button>
+	</div>
+
+	<!-- 4. Khu vực bảng ma trận (người chơi & robot khi xem lại) -->
+	<div class="boards-wrapper" id="boards-wrapper">
+		<div class="board-panel">
+			<div class="board-title">Bảng của bạn</div>
+			<div class="matrix" id="player-matrix" style="--n: {{n}}; --cell-size: 56px; --font-size: 18px;">
+				{% for r in range(n) %}
+					{% for c in range(n) %}
+						<div class="cell" data-row="{{r}}" data-col="{{c}}">
+							{{list_num[r * n + c]}}
+						</div>
+					{% endfor %}
+				{% endfor %}
+			</div>
+		</div>
+
+		<div class="board-panel robot-panel">
+			<div class="board-title">Bảng của Robot</div>
+			<div class="matrix robot-matrix" id="robot-matrix"></div>
+		</div>
+	</div>
+
+	<!-- 5. Bảng BINGO ngang bằng board -->
+	<div id="bingo-board" aria-label="BINGO">
+		<span class="bingo-letter">B</span>
+		<span class="bingo-letter">I</span>
+		<span class="bingo-letter">N</span>
+		<span class="bingo-letter">G</span>
+		<span class="bingo-letter">O</span>
+	</div>
+
+	<!-- Thông báo kết thúc trận -->
+	<div class="modal-backdrop" id="end-modal">
+		<div class="modal">
+			<h2 id="modal-title">Kết thúc!</h2>
+			<p id="modal-desc"></p>
+			<div class="modal-actions">
+				<button type="button" class="btn-reset" id="modal-reset">Reset trò</button>
+				<button type="button" class="btn-review" id="modal-review">Xem lại trận</button>
+			</div>
+		</div>
+	</div>
+
+	<script>
+		const boardEl = document.getElementById("board");
+		const statusEl = document.getElementById("status");
+		const selectEl = document.getElementById("selectn");
+		const resetBtn = document.getElementById("reset");
+		const boardsWrapper = document.getElementById("boards-wrapper");
+		const playerMatrix = document.getElementById("player-matrix");
+		const robotMatrix = document.getElementById("robot-matrix");
+		const bingoLetters = document.querySelectorAll(".bingo-letter");
+		const endModal = document.getElementById("end-modal");
+		const modalTitle = document.getElementById("modal-title");
+		const modalDesc = document.getElementById("modal-desc");
+		const modalResetBtn = document.getElementById("modal-reset");
+		const modalReviewBtn = document.getElementById("modal-review");
+
+		let isBusy = false;
+		const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+		function getCellSizing(n) {
+			if (n === 10) return { size: "38px", font: "13px" };
+			if (n === 7) return { size: "48px", font: "16px" };
+			return { size: "56px", font: "18px" };
+		}
+
+		function renderMatrix(container, n, nums, marked = [], isRobot = false) {
+			const sizing = getCellSizing(n);
+			container.style.setProperty("--n", n);
+			container.style.setProperty("--cell-size", sizing.size);
+			container.style.setProperty("--font-size", sizing.font);
+			container.innerHTML = "";
+
+			for (let r = 0; r < n; r++) {
+				for (let c = 0; c < n; c++) {
+					const idx = r * n + c;
+					const div = document.createElement("div");
+					div.className = "cell";
+					if (marked[idx]) div.classList.add("active");
+					div.dataset.row = r;
+					div.dataset.col = c;
+					div.textContent = nums[idx];
+					container.appendChild(div);
+				}
+			}
+		}
+
+		function updateBingo(count) {
+			bingoLetters.forEach((el, idx) => {
+				el.classList.toggle("on", idx < count);
+			});
+		}
+
+		function setCellsLocked(locked) {
+			playerMatrix.querySelectorAll(".cell").forEach((cell) => {
+				if (!cell.classList.contains("active")) {
+					cell.classList.toggle("locked", locked);
+				}
+			});
+		}
+
+		function showWinnerModal(data) {
+			if (data.winner === "player") {
+				modalTitle.textContent = "Bạn đã thắng! 🎉";
+			} else if (data.winner === "robot") {
+				modalTitle.textContent = "Robot đã thắng! 🤖";
+			} else {
+				modalTitle.textContent = "Hòa nhau! 🤝";
+			}
+			modalDesc.textContent = `Bạn: ${data.player_lines}/5 đường — Robot: ${data.robot_lines}/5 đường`;
+			endModal.classList.add("show");
+
+			renderMatrix(robotMatrix, data.n, data.robot_board, data.robot_marked, true);
+		}
+
+		async function doReset() {
+			isBusy = false;
+			boardsWrapper.classList.remove("review");
+			endModal.classList.remove("show");
+
+			const res = await fetch("/reset-game", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ size: Number(selectEl.value) }),
+			});
+			const data = await res.json();
+
+			boardEl.textContent = "0";
+			boardEl.classList.remove("robot");
+			statusEl.textContent = "Bắt đầu là lượt của bạn, hãy chọn một số bất kỳ";
+			updateBingo(0);
+			renderMatrix(playerMatrix, data.n, data.player_board, data.player_marked, false);
+		}
+
+		playerMatrix.addEventListener("click", async (e) => {
+			const cell = e.target.closest(".cell");
+			if (!cell || isBusy || cell.classList.contains("locked") || cell.classList.contains("active")) {
+				return;
+			}
+
+			const row = Number(cell.dataset.row);
+			const col = Number(cell.dataset.col);
+
+			isBusy = true;
+			try {
+				const res = await fetch("/api/cell", {
+					method: "POST",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify({ row, col }),
+				});
+				const data = await res.json();
+
+				if (data.action === "confirm_wrong") {
+					statusEl.textContent = `Robot đã chọn số ${data.num}, ❌`;
+					return;
+				}
+
+				if (data.action === "confirm_correct") {
+					cell.classList.add("active");
+					updateBingo(data.player_lines);
+					statusEl.textContent = `Robot đã chọn số ${data.num}, ✅`;
+					if (data.winner) {
+						showWinnerModal(data);
+					}
+					return;
+				}
+
+				if (data.action === "player_picked") {
+					cell.classList.add("active");
+					boardEl.textContent = data.num;
+					boardEl.classList.remove("robot");
+					statusEl.textContent = `Bạn đã chọn số ${data.num}, đến lượt robot`;
+					updateBingo(data.player_lines);
+
+					if (data.winner) {
+						showWinnerModal(data);
+						return;
+					}
+
+					setCellsLocked(true);
+					await sleep(2000);
+
+					const rRes = await fetch("/robot-turn", { method: "POST" });
+					const rData = await rRes.json();
+
+					if (rData.action === "robot_picked") {
+						boardEl.textContent = rData.num;
+						boardEl.classList.add("robot");
+						statusEl.textContent = `Robot đã chọn số ${rData.num}`;
+					}
+
+					setCellsLocked(false);
+
+					if (rData.winner) {
+						showWinnerModal(rData);
+					}
+				}
+			} finally {
+				isBusy = false;
+			}
+		});
+
+		resetBtn.addEventListener("click", doReset);
+		modalResetBtn.addEventListener("click", doReset);
+		modalReviewBtn.addEventListener("click", () => {
+			endModal.classList.remove("show");
+			boardsWrapper.classList.add("review");
+			setCellsLocked(true);
+		});
+	</script>
+</body>
+</html>
