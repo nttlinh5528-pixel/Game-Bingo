@@ -37,8 +37,8 @@
 			user-select: none;
 		}
 		#board.robot {
-			background-color: #3b82f6; 
-			box-shadow: 0 4px 12px rgba(59, 130, 246, 0.28);
+			background-color: #3b82f6;
+			box-shadow: 0 8px 20px rgba(45, 58, 40, 0.45);
 		}
 
 		#status {
@@ -54,6 +54,8 @@
 			display: flex;
 			align-items: center;
 			gap: 10px;
+			flex-wrap: wrap;
+			justify-content: center;
 		}
 		select, button {
 			padding: 8px 14px;
@@ -71,6 +73,11 @@
 		}
 		button#reset:hover {
 			background-color: #e57373;
+		}
+		button#open-leaderboard {
+			background-color: #1b365d;
+			color: #ffffff;
+			border: none;
 		}
 
 		.boards-wrapper {
@@ -190,6 +197,7 @@
 			align-items: center;
 			justify-content: center;
 			z-index: 100;
+			padding: 16px;
 		}
 		.modal-backdrop.show {
 			display: flex;
@@ -198,7 +206,9 @@
 			background: #ffffff;
 			padding: 24px 28px;
 			border-radius: 14px;
-			min-width: 280px;
+			min-width: 300px;
+			max-width: 540px;
+			width: 100%;
 			text-align: center;
 			box-shadow: 0 12px 30px rgba(0, 0, 0, 0.18);
 		}
@@ -214,6 +224,7 @@
 			display: flex;
 			justify-content: center;
 			gap: 10px;
+			flex-wrap: wrap;
 		}
 		.modal-actions .btn-review {
 			background: #3b82f6;
@@ -225,6 +236,30 @@
 			color: #fff;
 			border: none;
 		}
+
+		.lb-stats {
+			display: flex;
+			justify-content: center;
+			gap: 12px;
+			flex-wrap: wrap;
+			margin-bottom: 12px;
+			font-size: 13px;
+			font-weight: 700;
+		}
+		.lb-table {
+			width: 100%;
+			border-collapse: collapse;
+			font-size: 13px;
+			margin-bottom: 14px;
+		}
+		.lb-table th, .lb-table td {
+			border: 1px solid #e2e8f0;
+			padding: 6px 8px;
+		}
+		.lb-table th {
+			background: #1b365d;
+			color: #fff;
+		}
 	</style>
 </head>
 <body>
@@ -234,7 +269,7 @@
 	<!-- 2. Dòng chữ trạng thái -->
 	<p id="status">Bắt đầu là lượt của bạn, hãy chọn một số bất kỳ</p>
 
-	<!-- 3. Dropdown kích thước + nút Reset -->
+	<!-- 3. Dropdown kích thước + nút Reset + Bảng xếp hạng -->
 	<div class="controls">
 		<select id="selectn" name="size">
 			<option value="5" selected>5 x 5</option>
@@ -242,6 +277,7 @@
 			<option value="10">10 x 10</option>
 		</select>
 		<button id="reset" type="button">Reset trò chơi</button>
+		<button id="open-leaderboard" type="button">Bảng xếp hạng</button>
 	</div>
 
 	<!-- 4. Khu vực bảng ma trận (người chơi & robot khi xem lại) -->
@@ -282,6 +318,31 @@
 			<div class="modal-actions">
 				<button type="button" class="btn-reset" id="modal-reset">Reset trò</button>
 				<button type="button" class="btn-review" id="modal-review">Xem lại trận</button>
+				<button type="button" id="modal-leaderboard">Bảng xếp hạng</button>
+			</div>
+		</div>
+	</div>
+
+	<!-- Modal bảng xếp hạng -->
+	<div class="modal-backdrop" id="leaderboard-modal">
+		<div class="modal">
+			<h2>Bảng xếp hạng</h2>
+			<div class="lb-stats" id="lb-stats"></div>
+			<table class="lb-table">
+				<thead>
+					<tr>
+						<th>#</th>
+						<th>Cỡ</th>
+						<th>Kết quả</th>
+						<th>Tỷ số</th>
+						<th>Thời gian</th>
+					</tr>
+				</thead>
+				<tbody id="lb-tbody"></tbody>
+			</table>
+			<div class="modal-actions">
+				<button type="button" class="btn-reset" id="lb-clear">Xóa lịch sử</button>
+				<button type="button" id="lb-close">Đóng</button>
 			</div>
 		</div>
 	</div>
@@ -291,6 +352,7 @@
 		const statusEl = document.getElementById("status");
 		const selectEl = document.getElementById("selectn");
 		const resetBtn = document.getElementById("reset");
+		const openLbBtn = document.getElementById("open-leaderboard");
 		const boardsWrapper = document.getElementById("boards-wrapper");
 		const playerMatrix = document.getElementById("player-matrix");
 		const robotMatrix = document.getElementById("robot-matrix");
@@ -300,6 +362,13 @@
 		const modalDesc = document.getElementById("modal-desc");
 		const modalResetBtn = document.getElementById("modal-reset");
 		const modalReviewBtn = document.getElementById("modal-review");
+		const modalLbBtn = document.getElementById("modal-leaderboard");
+
+		const lbModal = document.getElementById("leaderboard-modal");
+		const lbStatsEl = document.getElementById("lb-stats");
+		const lbTbody = document.getElementById("lb-tbody");
+		const lbClearBtn = document.getElementById("lb-clear");
+		const lbCloseBtn = document.getElementById("lb-close");
 
 		let isBusy = false;
 		const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -310,7 +379,7 @@
 			return { size: "56px", font: "18px" };
 		}
 
-		function renderMatrix(container, n, nums, marked = [], isRobot = false) {
+		function renderMatrix(container, n, nums, marked = []) {
 			const sizing = getCellSizing(n);
 			container.style.setProperty("--n", n);
 			container.style.setProperty("--cell-size", sizing.size);
@@ -356,7 +425,35 @@
 			modalDesc.textContent = `Bạn: ${data.player_lines}/5 đường — Robot: ${data.robot_lines}/5 đường`;
 			endModal.classList.add("show");
 
-			renderMatrix(robotMatrix, data.n, data.robot_board, data.robot_marked, true);
+			renderMatrix(robotMatrix, data.n, data.robot_board, data.robot_marked);
+		}
+
+		function formatResultLabel(result) {
+			if (result === "player") return "Thắng";
+			if (result === "draw") return "Hòa";
+			return "Thua";
+		}
+
+		async function openLeaderboard() {
+			const res = await fetch("/api/leaderboard");
+			const data = await res.json();
+			const s = data.stats || { total: 0, wins: 0, draws: 0, losses: 0 };
+			lbStatsEl.textContent = `Tổng: ${s.total} | Thắng: ${s.wins} | Hòa: ${s.draws} | Thua: ${s.losses}`;
+
+			if (!data.items || data.items.length === 0) {
+				lbTbody.innerHTML = `<tr><td colspan="5">Chưa có trận nào được ghi nhận.</td></tr>`;
+			} else {
+				lbTbody.innerHTML = data.items.map((row, idx) => `
+					<tr>
+						<td>${idx + 1}</td>
+						<td>${row.board_size}×${row.board_size}</td>
+						<td>${formatResultLabel(row.result)}</td>
+						<td>${row.player_lines} - ${row.robot_lines}</td>
+						<td>${row.created_at}</td>
+					</tr>
+				`).join("");
+			}
+			lbModal.classList.add("show");
 		}
 
 		async function doReset() {
@@ -375,7 +472,7 @@
 			boardEl.classList.remove("robot");
 			statusEl.textContent = "Bắt đầu là lượt của bạn, hãy chọn một số bất kỳ";
 			updateBingo(0);
-			renderMatrix(playerMatrix, data.n, data.player_board, data.player_marked, false);
+			renderMatrix(playerMatrix, data.n, data.player_board, data.player_marked);
 		}
 
 		playerMatrix.addEventListener("click", async (e) => {
@@ -397,14 +494,14 @@
 				const data = await res.json();
 
 				if (data.action === "confirm_wrong") {
-					statusEl.textContent = `Robot đã chọn số ${data.num}, ❌`;
+					statusEl.textContent = `Robot đã chọn số ${data.num} ❌`;
 					return;
 				}
 
 				if (data.action === "confirm_correct") {
 					cell.classList.add("active");
 					updateBingo(data.player_lines);
-					statusEl.textContent = `Robot đã chọn số ${data.num}, ✅`;
+					statusEl.textContent = `Robot đã chọn số ${data.num} ✅`;
 					if (data.winner) {
 						showWinnerModal(data);
 					}
@@ -452,6 +549,13 @@
 			endModal.classList.remove("show");
 			boardsWrapper.classList.add("review");
 			setCellsLocked(true);
+		});
+		openLbBtn.addEventListener("click", openLeaderboard);
+		modalLbBtn.addEventListener("click", openLeaderboard);
+		lbCloseBtn.addEventListener("click", () => lbModal.classList.remove("show"));
+		lbClearBtn.addEventListener("click", async () => {
+			await fetch("/api/leaderboard/clear", { method: "POST" });
+			openLeaderboard();
 		});
 	</script>
 </body>
