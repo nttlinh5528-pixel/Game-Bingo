@@ -1,7 +1,11 @@
 from flask import Flask, render_template, request, jsonify
 import random
+import sqlite3
+from datetime import datetime
+from pathlib import Path
 
 app = Flask(__name__)
+DB_PATH = Path(__file__).resolve().parent / "leaderboard.db"
 
 state = {
     "n": 5,
@@ -14,8 +18,85 @@ state = {
     "robot_order": [],
     "robot_idx": 0,
     "phase": "player_pick",
+    "pending_robot_num": None,
     "winner": None,
+    "recorded": False,
 }
+
+
+def get_db():
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+def init_db():
+    with get_db() as conn:
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS leaderboard (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                board_size INTEGER NOT NULL,
+                result TEXT NOT NULL,
+                player_lines INTEGER NOT NULL,
+                robot_lines INTEGER NOT NULL,
+                created_at TEXT NOT NULL
+            )
+        """)
+
+
+def record_match_result():
+    if state["winner"] is None or state["recorded"]:
+        return
+    with get_db() as conn:
+        conn.execute(
+            """
+            INSERT INTO leaderboard (board_size, result, player_lines, robot_lines, created_at)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            (
+                state["n"],
+                state["winner"],
+                state["player_lines"],
+                state["robot_lines"],
+                datetime.now().strftime("%d/%m %H:%M"),
+            ),
+        )
+    state["recorded"] = True
+
+
+def get_leaderboard(limit=10):
+    with get_db() as conn:
+        rows = conn.execute(
+            """
+            SELECT id, board_size, result, player_lines, robot_lines, created_at
+            FROM leaderboard
+            ORDER BY
+                CASE result WHEN 'player' THEN 0 WHEN 'draw' THEN 1 ELSE 2 END,
+                player_lines DESC,
+                id DESC
+            LIMIT ?
+            """,
+            (limit,),
+        ).fetchall()
+        stats_row = conn.execute(
+            """
+            SELECT
+                COUNT(*) AS total,
+                SUM(CASE WHEN result = 'player' THEN 1 ELSE 0 END) AS wins,
+                SUM(CASE WHEN result = 'draw' THEN 1 ELSE 0 END) AS draws,
+                SUM(CASE WHEN result = 'robot' THEN 1 ELSE 0 END) AS losses
+            FROM leaderboard
+            """
+        ).fetchone()
+
+    items = [dict(r) for r in rows]
+    stats = {
+        "total": stats_row["total"] or 0,
+        "wins": stats_row["wins"] or 0,
+        "draws": stats_row["draws"] or 0,
+        "losses": stats_row["losses"] or 0,
+    }
+    return items, stats
 
 
 def init_game(size=5):
@@ -43,6 +124,7 @@ def init_game(size=5):
         "phase": "player_pick",
         "pending_robot_num": None,
         "winner": None,
+        "recorded": False,
     })
 
 
@@ -80,6 +162,9 @@ def check_winner():
         state["winner"] = "robot"
         state["phase"] = "ended"
 
+    if state["winner"] is not None:
+        record_match_result()
+
 
 def update_scores():
     n = state["n"]
@@ -105,6 +190,9 @@ def build_response(extra=None):
     if extra:
         data.update(extra)
     return jsonify(data)
+
+
+init_db()
 
 
 @app.route("/")
@@ -203,6 +291,19 @@ def robot_turn():
         "action": "robot_picked",
         "num": next_num,
     })
+
+
+@app.route("/api/leaderboard", methods=["GET"])
+def api_leaderboard():
+    items, stats = get_leaderboard(limit=10)
+    return jsonify({"items": items, "stats": stats})
+
+
+@app.route("/api/leaderboard/clear", methods=["POST"])
+def api_leaderboard_clear():
+    with get_db() as conn:
+        conn.execute("DELETE FROM leaderboard")
+    return jsonify({"ok": True})
 
 
 if __name__ == "__main__":
